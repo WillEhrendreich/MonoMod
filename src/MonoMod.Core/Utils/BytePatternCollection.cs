@@ -436,7 +436,7 @@ namespace MonoMod.Core.Utils
                     if (offset < coll.Offset)
                         continue;
 
-                    if (data.Length < offset + coll.MinLength)
+                    if (data.Length < offset - coll.Offset + coll.MinLength)
                         continue;
 
                     var patterns = coll.Lut[valueAtOffs];
@@ -445,7 +445,7 @@ namespace MonoMod.Core.Utils
 
                     foreach (var pattern in patterns)
                     {
-                        if (offset != 0 && pattern.MustMatchAtStart)
+                        if (offset != coll.Offset && pattern.MustMatchAtStart)
                             continue;
                         if (pattern.TryMatchAt(data.Slice(offset - coll.Offset), addrBuf, out length))
                         {
