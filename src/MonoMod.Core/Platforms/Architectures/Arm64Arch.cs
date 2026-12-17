@@ -310,6 +310,7 @@ namespace MonoMod.Core.Platforms.Architectures
                 // It is every form that StubLinkerCPU::EmitComputedInstantiatingMethodStub emits: 0 to 7 register moves, the generic
                 // context in 1 to 4 instructions (EmitMovConstant stops at the last non-zero 16 bits), and a jump to the target or
                 // through its slot. The data is 8-byte aligned, so there may be 4 bytes of padding before it.
+                // 7 moves is the most there can be: the arguments and the context share x0 to x7, so at most 7 arguments move up by one.
                 for (var shifts = 0; shifts <= 7; shifts++)
                 {
                     for (var contextWords = 1; contextWords <= 4; contextWords++)
