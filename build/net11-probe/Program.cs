@@ -4,6 +4,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using MonoMod.Core.Platforms;
 using MonoMod.RuntimeDetour;
 
 Console.WriteLine($"runtime: {RuntimeInformation.FrameworkDescription}");
@@ -23,10 +24,40 @@ using (var hook = new Hook(target, new Func<int>(() => 42)))
 
 var undone = Probe.Foo();
 Console.WriteLine($"unhooked Foo() = {undone} (expect 1)");
-return undone == 1 ? 0 : 2;
+if (undone != 1) return 2;
+
+// Instantiations over reference types share one native body, so both must resolve to it and not to their own stub.
+// An instantiation over a value type has a body of its own.
+foreach (var name in new[] { nameof(Probe.Generic0), nameof(Probe.Generic1), nameof(Probe.Generic2) })
+{
+    var overString = BodyOf(name, typeof(string));
+    var overObject = BodyOf(name, typeof(object));
+    var overInt = BodyOf(name, typeof(int));
+    Console.WriteLine($"{name}: <string> 0x{overString:x}, <object> 0x{overObject:x} (expect equal), <int> 0x{overInt:x} (expect different)");
+    if (overString != overObject) return 4;
+    if (overInt == overString) return 5;
+}
+
+return 0;
+
+static nint BodyOf(string name, Type argument)
+{
+    var method = typeof(Probe).GetMethod(name)!.MakeGenericMethod(argument);
+    PlatformTriple.Current.Compile(method);
+    return PlatformTriple.Current.GetNativeMethodBody(method);
+}
 
 public static class Probe
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static int Foo() => 1;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Type Generic0<T>() => typeof(T);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Type Generic1<T>(T a) => typeof(T);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Type Generic2<T>(T a, T b) => typeof(T);
 }

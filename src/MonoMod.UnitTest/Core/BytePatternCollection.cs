@@ -62,5 +62,22 @@ namespace MonoMod.UnitTest.Core
             Assert.Equal(AddressKind.Rel32, matchingPattern3.AddressMeaning.Kind);
             Assert.Equal(5, matchingPattern3.AddressMeaning.RelativeToOffset);
         }
+
+        [Fact]
+        public void TryFindMatchFindsStartPatternWithMaskedFirstByte()
+        {
+            const ushort An = BytePattern.SAnyValue;
+            const ushort Ad = BytePattern.SAddressValue;
+
+            var collection = new BytePatternCollection(
+                new BytePattern(new(AddressKind.Rel32, 5), mustMatchAtStart: true, 0xe8, Ad, Ad, Ad, Ad),
+                new BytePattern(new(AddressKind.Rel32, 6), mustMatchAtStart: true, An, 0xe9, Ad, Ad, Ad, Ad));
+
+            Assert.True(collection.TryFindMatch(new byte[] { 0x12, 0xe9, 0x01, 0x23, 0x45, 0x67 }, out var addr, out _, out var offset, out _));
+            Assert.Equal(0x67452301u, addr & uint.MaxValue);
+            Assert.Equal(0, offset);
+
+            Assert.False(collection.TryFindMatch(new byte[] { 0x00, 0x12, 0xe9, 0x01, 0x23, 0x45, 0x67 }, out _, out _, out _, out _));
+        }
     }
 }

@@ -306,6 +306,52 @@ namespace MonoMod.Core.Platforms.Architectures
                         pattern: callCountingStub));
                 }
 
+                // Instantiating stub: what the entry point of a generic method over reference types runs before the shared body.
+                // It is every form that StubLinkerCPU::EmitComputedInstantiatingMethodStub emits: 0 to 7 register moves, the generic
+                // context in 1 to 4 instructions (EmitMovConstant stops at the last non-zero 16 bits), and a jump to the target or
+                // through its slot. The data is 8-byte aligned, so there may be 4 bytes of padding before it.
+                // 7 moves is the most there can be: the arguments and the context share x0 to x7, so at most 7 arguments move up by one.
+                for (var shifts = 0; shifts <= 7; shifts++)
+                {
+                    for (var contextWords = 1; contextWords <= 4; contextWords++)
+                    {
+                        foreach (var indirect in new[] { false, true })
+                        {
+                            foreach (var padded in new[] { false, true })
+                            {
+                                var mask = new List<byte>();
+                                var pattern = new List<byte>();
+                                for (var i = 0; i < shifts; i++)
+                                {
+                                    mask.AddRange([0xe0, 0xff, 0xe0, 0xff]);
+                                    pattern.AddRange([0xe0, 0x03, 0x00, 0xaa]); // mov x(n+1), x(n)
+                                }
+                                for (var i = 0; i < contextWords; i++)
+                                {
+                                    mask.AddRange([0x00, 0x00, 0xe0, 0xff]);
+                                    pattern.AddRange([0x00, 0x00, (byte)(0x80 | (i << 5)), (byte)(i == 0 ? 0xd2 : 0xf2)]); // movz/movk xC, #ctx, lsl #(16 * i)
+                                }
+
+                                var ldr = new byte[4];
+                                EncodeLdr64LiteralTo(ldr, 8 + (indirect ? 4 : 0) + (padded ? 4 : 0), 16);
+                                pattern.AddRange(ldr); // ldr x16, DATA
+                                if (indirect)
+                                    pattern.AddRange([0x10, 0x02, 0x40, 0xf9]); // ldr x16, [x16]
+                                pattern.AddRange([0x00, 0x02, 0x1f, 0xd6]); // br x16
+                                while (mask.Count < pattern.Count)
+                                    mask.Add(0xff);
+
+                                if (padded)
+                                    pattern.AddRange([Bn, Bn, Bn, Bn]);
+                                pattern.AddRange([Bd, Bd, Bd, Bd, Bd, Bd, Bd, Bd]);
+                                mask.AddRange(new byte[pattern.Count - mask.Count]);
+
+                                var kind = indirect ? AddressKind.Abs64 | AddressKind.Indirect : AddressKind.Abs64;
+                                patterns.Add(new BytePattern(new AddressMeaning(kind), mustMatchAtStart: true, mask.ToArray(), pattern.ToArray()));
+                            }
+                        }
+                    }
+                }
 
                 return new BytePatternCollection(patterns.ToArray());
             }
